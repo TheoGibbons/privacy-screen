@@ -9,12 +9,23 @@ internal static class Program
     {
         if (PrivacyCursorGuard.TryRun(args)) return 0;
 
+        PrivacyOptions options;
+        try { options = PrivacyOptions.Parse(args); }
+        catch (ArgumentException ex)
+        {
+            // There is no console window, so a message box is the only way to say
+            // what was wrong. Nothing is covered.
+            MessageBox.Show(ex.Message + "\n\n" + PrivacyOptions.Usage, "Privacy Screen",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+            return 2;
+        }
+
         // Keep multiple launches from overlapping overlays and cursor restoration.
         using var instance = new Mutex(true, @"Local\StandalonePrivacyScreen", out bool created);
         if (!created) return 0;
         try
         {
-            return new PrivacyApplication().Run();
+            return new PrivacyApplication(options).Run();
         }
         finally
         {
@@ -25,11 +36,13 @@ internal static class Program
 
 internal sealed class PrivacyApplication : Application
 {
+    private readonly PrivacyOptions _options;
     private PrivacyOverlayManager? _privacy;
     private bool _exiting;
 
-    internal PrivacyApplication()
+    internal PrivacyApplication(PrivacyOptions? options = null)
     {
+        _options = options ?? PrivacyOptions.Default;
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
         DispatcherUnhandledException += (_, e) =>
         {
@@ -43,7 +56,7 @@ internal sealed class PrivacyApplication : Application
         base.OnStartup(e);
         try
         {
-            _privacy = new PrivacyOverlayManager(Dispatcher);
+            _privacy = new PrivacyOverlayManager(Dispatcher, _options);
             _privacy.Changed += error =>
             {
                 if (!_privacy.IsEnabled) Finish(error);

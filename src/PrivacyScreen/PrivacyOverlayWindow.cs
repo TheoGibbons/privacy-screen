@@ -9,7 +9,7 @@ namespace PrivacyScreen;
 internal sealed class PrivacyOverlayWindow : Forms.Form
 {
     private readonly Font _captionFont = new("Segoe UI", 12);
-    internal PrivacyOverlayWindow(Rectangle bounds)
+    internal PrivacyOverlayWindow(Rectangle bounds, string caption = PrivacyOptions.DefaultCaption)
     {
         FormBorderStyle = Forms.FormBorderStyle.None;
         StartPosition = Forms.FormStartPosition.Manual;
@@ -17,9 +17,11 @@ internal sealed class PrivacyOverlayWindow : Forms.Form
         ShowInTaskbar = false;
         BackColor = Color.Black;
         Bounds = bounds;
+        if (caption.Length == 0) return; // a plain black screen
         Controls.Add(new Forms.Label
         {
-            Text = "type unlock",
+            Text = caption,
+            UseMnemonic = false, // show "&" rather than underlining the next letter
             ForeColor = Color.FromArgb(150, 150, 150),
             BackColor = Color.Black,
             Font = _captionFont,

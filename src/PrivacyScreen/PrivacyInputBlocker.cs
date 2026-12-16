@@ -9,15 +9,16 @@ internal sealed class PrivacyInputBlocker : IDisposable
     private delegate IntPtr HookProc(int code, IntPtr message, IntPtr data);
     private readonly HookProc _keyboardProc;
     private readonly HookProc _mouseProc;
-    private readonly PrivacyInputPolicy _policy = new();
+    private readonly PrivacyInputPolicy _policy;
     private readonly Action _unlock;
     private readonly Thread _thread;
     private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private volatile bool _stopping;
     private uint _threadId;
 
-    internal PrivacyInputBlocker(Action unlock)
+    internal PrivacyInputBlocker(Action unlock, string unlockWord = PrivacyOptions.DefaultUnlockWord)
     {
+        _policy = new PrivacyInputPolicy(unlockWord);
         _unlock = unlock;
         _keyboardProc = KeyboardHook;
         _mouseProc = MouseHook;

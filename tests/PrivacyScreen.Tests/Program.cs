@@ -55,6 +55,58 @@ internal static partial class Program
         Check(unicodeUnlocked, "remote Unicode text unlocks case insensitively");
         Console.WriteLine("PASS: local keys and remote Unicode unlock recognition");
 
+        // A chosen unlock word. None of this covers the desktop: the windows
+        // below are created but never shown.
+        bool TypeInto(PrivacyInputPolicy target, string keys)
+        {
+            bool unlocked = false;
+            foreach (char c in keys)
+            {
+                unlocked |= target.OnKey(char.ToUpperInvariant(c), true, now++);
+                target.OnKey(char.ToUpperInvariant(c), false, now++);
+            }
+            return unlocked;
+        }
+        var custom = new PrivacyInputPolicy("Open2");
+        Check(!TypeInto(custom, "unlock"), "the default word does not unlock a custom word");
+        Check(TypeInto(custom, "noiseOPEN2"), "a custom word unlocks case insensitively after noise");
+        Check(TypeInto(new PrivacyInputPolicy("aab"), "aaab"), "a word whose start repeats is found after a false start");
+        var numpad = new PrivacyInputPolicy("42");
+        bool numpadUnlocked = false;
+        foreach (uint vk in new uint[] { 0x64, 0x62 }) // VK_NUMPAD4, VK_NUMPAD2
+        {
+            numpadUnlocked |= numpad.OnKeyboardEvent(vk, 0, true, now++);
+            numpad.OnKeyboardEvent(vk, 0, false, now++);
+        }
+        Check(numpadUnlocked, "number pad digits type digits");
+        Check(Rejects(() => new PrivacyInputPolicy("op-en")), "the policy refuses a word it could never match");
+
+        Check(PrivacyOptions.Parse([]) == PrivacyOptions.Default, "no arguments keep the original caption and word");
+        Check(PrivacyOptions.Default is { Caption: "type unlock", UnlockWord: "unlock" }, "the defaults are unchanged");
+        Check(PrivacyOptions.Parse(["--unlock", "Open"]) is { Caption: "type Open", UnlockWord: "Open" },
+            "--unlock alone also changes the caption");
+        Check(PrivacyOptions.Parse(["--caption", "Back in 5 minutes", "--unlock", "open"])
+            is { Caption: "Back in 5 minutes", UnlockWord: "open" }, "--caption and --unlock together");
+        Check(PrivacyOptions.Parse(["--caption", ""]) is { Caption: "", UnlockWord: "unlock" },
+            "an empty caption keeps the default word");
+        Check(Rejects(() => PrivacyOptions.Parse(["--unlock", "op en"])), "a space in the word is refused");
+        Check(Rejects(() => PrivacyOptions.Parse(["--unlock", "café"])), "a non-ASCII letter is refused");
+        Check(Rejects(() => PrivacyOptions.Parse(["--unlock", ""])), "an empty word is refused");
+        Check(Rejects(() => PrivacyOptions.Parse(["--unlock", new string('a', PrivacyOptions.MaxUnlockLength + 1)])),
+            "an overlong word is refused");
+        Check(!Rejects(() => PrivacyOptions.Parse(["--unlock", new string('a', PrivacyOptions.MaxUnlockLength)])),
+            "the longest word is accepted");
+        Check(Rejects(() => PrivacyOptions.Parse(["--unlock"])), "a missing value is refused");
+        Check(Rejects(() => PrivacyOptions.Parse(["--caption", "a", "--caption", "b"])), "a repeated argument is refused");
+        Check(Rejects(() => PrivacyOptions.Parse(["--colour", "red"])), "an unknown argument is refused");
+
+        using (var plain = new PrivacyOverlayWindow(new Rectangle(0, 0, 10, 10), ""))
+            Check(plain.Controls.Count == 0, "an empty caption leaves the screen plain black");
+        using (var labelled = new PrivacyOverlayWindow(new Rectangle(0, 0, 10, 10), "Tom & Jerry"))
+            Check(labelled.Controls[0] is Forms.Label { Text: "Tom & Jerry", UseMnemonic: false },
+                "the caption is shown as given, ampersands included");
+        Console.WriteLine("PASS: custom unlock words and command-line options");
+
         int published = Array.IndexOf(args, "--published-smoke");
         if (published >= 0) PublishedSmoke(Path.GetFullPath(args[published + 1]));
 
@@ -318,6 +370,11 @@ internal static partial class Program
     private static void Check(bool condition, string message)
     {
         if (!condition) throw new Exception(message);
+    }
+    private static bool Rejects(Action action)
+    {
+        try { action(); return false; }
+        catch (ArgumentException) { return true; }
     }
     private sealed class TestWindow : Forms.Form
     {

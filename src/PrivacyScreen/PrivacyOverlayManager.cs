@@ -7,6 +7,7 @@ namespace PrivacyScreen;
 internal sealed class PrivacyOverlayManager : IDisposable
 {
     private readonly Dispatcher _dispatcher;
+    private readonly PrivacyOptions _options;
     private readonly List<PrivacyOverlayWindow> _windows = new();
     private readonly DispatcherTimer _refresh;
     private PrivacyInputBlocker? _blocker;
@@ -15,9 +16,10 @@ internal sealed class PrivacyOverlayManager : IDisposable
     internal bool IsEnabled { get; private set; }
     internal event Action<string?>? Changed;
 
-    internal PrivacyOverlayManager(Dispatcher dispatcher)
+    internal PrivacyOverlayManager(Dispatcher dispatcher, PrivacyOptions? options = null)
     {
         _dispatcher = dispatcher;
+        _options = options ?? PrivacyOptions.Default;
         _refresh = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background,
             (_, _) => Refresh(), dispatcher);
         _refresh.Stop();
@@ -37,7 +39,7 @@ internal sealed class PrivacyOverlayManager : IDisposable
             CreateOverlays();
             _cursorGuard = new PrivacyCursorGuard();
             _cursor = new PrivacyCursor();
-            _blocker = new PrivacyInputBlocker(() => _dispatcher.BeginInvoke(() => Disable()));
+            _blocker = new PrivacyInputBlocker(() => _dispatcher.BeginInvoke(() => Disable()), _options.UnlockWord);
             IsEnabled = true;
             _refresh.Start();
         }
@@ -78,7 +80,7 @@ internal sealed class PrivacyOverlayManager : IDisposable
     {
         foreach (var monitor in Forms.Screen.AllScreens)
         {
-            var window = new PrivacyOverlayWindow(monitor.Bounds);
+            var window = new PrivacyOverlayWindow(monitor.Bounds, _options.Caption);
             _windows.Add(window); // includes partially created windows if Show fails
             window.ShowCovered(monitor.Bounds);
         }
