@@ -1,0 +1,68 @@
+name: Publish release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  # A manual run tests and builds the chosen branch without publishing
+  # anything, to check a change before tagging it.
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Test, build and publish
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Read the version from the tag
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME -replace '^v', ''
+          if ($version -notmatch '^\d+\.\d+\.\d+([-.][0-9A-Za-z.-]+)?$') {
+            throw "Use a semantic release tag such as v1.2.3."
+          }
+          "RELEASE_VERSION=$version" >> $env:GITHUB_ENV
+
+      # Only the unit tests: --native-smoke and --published-smoke cover the
+      # screen and block input, which a hosted runner has no desktop for.
+      - name: Run the unit tests
+        shell: pwsh
+        run: |
+          dotnet run --project tests/PrivacyScreen.Tests --configuration Release
+          if ($LASTEXITCODE -ne 0) { throw 'Unit tests failed.' }
+
+      # Unsigned: Windows SmartScreen may warn the first time it runs.
+      - name: Build the app
+        shell: pwsh
+        run: |
+          ./build.ps1 -Version $env:RELEASE_VERSION
+          Move-Item dist/PrivacyScreen.exe dist/PrivacyScreen-Windows-x64.exe
+
+      - name: Create checksums
+        shell: pwsh
+        run: |
+          $name = 'PrivacyScreen-Windows-x64.exe'
+          $hash = (Get-FileHash "dist/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -LiteralPath dist/SHA256SUMS.txt -Value "$hash  $name" -Encoding ascii
+          Get-Content dist/SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v3
+        with:
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/PrivacyScreen-Windows-x64.exe
+            dist/SHA256SUMS.txt
